@@ -199,14 +199,10 @@ def _minmod(slope_central_difference: np.ndarray, slope_l: np.ndarray, slope_r: 
     return result
 
 
-def _muscl_states(
-    U: np.ndarray,
-    area_floor: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
+def _muscl_states(U: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """单元界面 j+1/2 的左右重构状态（内部界面）。
 
-    ``area_floor`` 为每节点面积下限（:func:`minimum_lumen_area`），重构后的
-    A_L、A_R 分别按各自来源单元的下限钳位。
+    只做 MUSCL 重构，**不含面积下限钳位**；下限由调用方按需施加。
     """
     nvar, nx = U.shape  # nvar 为未知函数量，nx 为划分单元数
     slope = np.zeros_like(U)
@@ -219,9 +215,6 @@ def _muscl_states(
     u_left = U[:, :-1] + 0.5 * slope[:, :-1]  # 共 nx-1 个
     # 右状态计算，来自下一个单元
     u_right = U[:, 1:] - 0.5 * slope[:, 1:]  # 共 nx-1 个
-    floor = np.asarray(area_floor, dtype=float)
-    u_left[0] = np.maximum(u_left[0], floor[:-1])
-    u_right[0] = np.maximum(u_right[0], floor[1:])
     return u_left, u_right
 
 
@@ -951,7 +944,11 @@ class NavierStokes1D:
         F 仅含对流；压力驱动为 −(A/ρ*)∂p/∂x；摩擦 −8πμ Q/A；
         侧支处连续方程含质量汇 −Q_b/Δx。
         """
-        u_l, u_r = _muscl_states(state, self.area_floor)
+        u_l, u_r = _muscl_states(state)
+        # 面积下限钳位：左右重构态分别按各自来源单元的下限
+        floor = np.asarray(self.area_floor, dtype=float)
+        u_l[0] = np.maximum(u_l[0], floor[:-1])
+        u_r[0] = np.maximum(u_r[0], floor[1:])
         n_if = self.nx - 1 # 有限体积法的内部界面数 number of interfaces between cells
         j = np.arange(n_if)
         rho_star = self.paras.momentum_rho()
@@ -1126,9 +1123,7 @@ class NavierStokes1D:
         k2 = self._spatial_operator(u_n1)
 
         self.state = u_n + dt * 0.5 * (k1 + k2)
-        self.state = self._clip_state(
-            self.state, self.area_floor
-        )
+        self.state = self._clip_state(self.state, self.area_floor)
         self._update_pressure()
 
     def run(

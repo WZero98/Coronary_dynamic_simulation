@@ -573,7 +573,7 @@ A \ge A_{\min}(x)=\texttt{MINIMUM\_AREA\_RATIO}\cdot A_0(x),
 
 | 位置 | 函数 | 行为 |
 |------|------|------|
-| MUSCL 重构 | `_muscl_states` | 左右重构态按各自来源单元的下限钳位 |
+| MUSCL 重构 | `_spatial_operator`（调用 `_muscl_states` 后） | 左右重构态按各自来源单元的下限钳位 |
 | 状态钳位 | `_clip_state` | 每步末 \(A \ge A_{\min}\) |
 | tube law 正/反解 | `lumen_pressure_mmhg` / `area_from_lumen_pressure_mmhg` | 内部先钳位再加压 |
 
@@ -1099,7 +1099,7 @@ NavierStokes1D(
 | `calibrate_q_scale_to_inlet_peak(...)`（`SimuCoronary/calculators.py`） | 外环二分标定 `q_scale`；可选 `cache_dir` 落盘每次迭代场数据 |
 | `SimuCoronary/calibration_cache.py` | 缓存读写与事后绘图（`load` / `plot` / CLI），与主求解器分离 |
 | `_minmod(cd, Δ₋, Δ₊)` | MC（monotonized central）TVD 限制器：`minmod(中心差分, 2Δ₋, 2Δ₊)`；三者同号取绝对值最小并保号，否则 0 |
-| `_muscl_states(U, area_floor)` | 界面左右重构态（含面积下限钳位） |
+| `_muscl_states(U)` | 界面左右重构态（纯 MUSCL，不含面积钳位；钳位在调用处施加） |
 | `_flux_vector(A, Q, alpha)` | 物理通量 \(F=[Q,\ \alpha Q^2/A]^\mathsf{T}\)。纯标量输入返回 `(F0, F1)` 二元组（零数组分配），数组输入返回 `(2, n)`；两者运算顺序一致，数值逐位相同 |
 | `_hll_flux(...)` | HLL 近似黎曼通量 |
 | `resample_axial_profile(...)`（`SimuCoronary/geometry.py`） | 沿程面积/侧支重采样到目标 `nx` |
