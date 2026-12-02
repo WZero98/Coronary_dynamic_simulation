@@ -613,7 +613,6 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             "area_scaler": base.AREA_SCALER,
             "virtual_stent": False,
             "stenosis_position_center": base.STENOSIS_POSITION,
-            "stenosis_fraction": base.STENOSIS_FRACTION,
             "branch_positions": base.BRANCH_POSITIONS,
             "branch_diameters_cm": base.BRANCH_DIAMETERS,
             "note": (

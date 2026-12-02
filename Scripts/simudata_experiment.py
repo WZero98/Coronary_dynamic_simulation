@@ -94,7 +94,6 @@ PROX_AREA = 0.15 * AREA_SCALER
 DIST_AREA = 0.15 * AREA_SCALER
 STENOSIS_RATE = 0.5
 STENOSIS_POSITION = 0.5
-STENOSIS_FRACTION = 0.2
 BRANCH_POSITIONS = [0.25, 0.5, 0.75]
 BRANCH_DIAMETERS = [float(0.15 * np.sqrt(AREA_SCALER))] * 3
 
@@ -187,7 +186,6 @@ def build_cases(
                 dist_area_cm2=dist_area,
                 stenosis_ratio=rate,
                 stenosis_position=STENOSIS_POSITION,
-                stenosis_fraction=STENOSIS_FRACTION,
             ),
         ),
         CaseSpec(
@@ -199,7 +197,6 @@ def build_cases(
                 dist_area_cm2=dist_area * 0.6,
                 stenosis_ratio=rate,
                 stenosis_position=STENOSIS_POSITION,
-                stenosis_fraction=STENOSIS_FRACTION,
             ),
         ),
         CaseSpec(
@@ -211,7 +208,6 @@ def build_cases(
                 dist_area_cm2=dist_area,
                 stenosis_ratio=rate,
                 stenosis_position=0.25,
-                stenosis_fraction=STENOSIS_FRACTION,
             ),
         ),
         CaseSpec(
@@ -223,7 +219,6 @@ def build_cases(
                 dist_area_cm2=dist_area,
                 stenosis_ratio=rate,
                 stenosis_position=0.75,
-                stenosis_fraction=STENOSIS_FRACTION,
             ),
         ),
     ]

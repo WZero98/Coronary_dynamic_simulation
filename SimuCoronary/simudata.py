@@ -5,21 +5,27 @@ simudata.py — 合成血管几何生成器
 回归测试与参数敏感性分析使用。生成结果与真实影像处理的产物同构：
 一维沿程面积序列（cm²）＋侧支开口下标与直径（cm）。
 
-五段式几何
-----------
+四段式几何（含狭窄）
+--------------------
 ::
 
-    [0, prox]              常数 = 近端参考面积
-    [prox, sten_start]     线性插值（prox → MLA）
-    [sten_start, sten_end] 常数 = MLA（最小管腔面积）
-    [sten_end, dist]       线性插值（MLA → dist）
-    [dist, L]              常数 = 远端参考面积
+    [0, prox]     常数 = 近端参考半径 r_prox
+    [prox, sten]  余弦收缩：r_prox → r_sten（MLA 对应半径）
+    [sten, dist]  余弦恢复：r_sten → r_dist
+    [dist, L]     常数 = 远端参考半径 r_dist
+
+``sten`` 即狭窄段中心（``stenosis_position``），最细处落在该点::
+
+    r_sten = sqrt(MLA / π)
+    MLA    = 0.5·(prox_area + dist_area)·(1 − stenosis_ratio)
+
+余弦过渡铺满 ``[prox, dist]`` 两段，因此不再需要「狭窄段长度占比」参数。
 
 狭窄率过高或参数缺失时退化为三段（无狭窄）::
 
-    [0, prox]   常数 = 近端参考面积
-    [prox, dist] 线性插值（prox → dist）
-    [dist, L]   常数 = 远端参考面积
+    [0, prox]    常数 = 近端参考半径
+    [prox, dist] 线性过渡（prox → dist）
+    [dist, L]    常数 = 远端参考半径
 
 采样约定
 --------
@@ -43,7 +49,6 @@ simudata.py — 合成血管几何生成器
         dist_position=0.95,
         stenosis_ratio=0.6,
         stenosis_position=0.45,   # 狭窄段中心
-        stenosis_fraction=0.2,    # 占血管长度 20%
         branch_positions=[0.3, 0.6],
         branch_diameters=[0.09, 0.08],
     )
@@ -108,18 +113,18 @@ class VesselGeometrySummary:
     mla_area_cm2: float
     x_prox_cm: float
     x_dist_cm: float
-    x_sten_start_cm: Optional[float] = None
-    x_sten_end_cm: Optional[float] = None
+    x_sten_center_cm: Optional[float] = None
 
     @property
     def has_stenosis(self) -> bool:
-        return self.x_sten_start_cm is not None
+        return self.x_sten_center_cm is not None
 
     @property
-    def stenosis_length_cm(self) -> float:
+    def stenosis_transition_cm(self) -> float:
+        """半径过渡（收缩 + 恢复）覆盖的轴向长度；无狭窄时为 0。"""
         if not self.has_stenosis:
             return 0.0
-        return float(self.x_sten_end_cm - self.x_sten_start_cm)
+        return float(self.x_dist_cm - self.x_prox_cm)
 
     def as_dict(self) -> dict:
         return {
@@ -130,10 +135,9 @@ class VesselGeometrySummary:
             "mla_area_cm2": self.mla_area_cm2,
             "x_prox_cm": self.x_prox_cm,
             "x_dist_cm": self.x_dist_cm,
-            "x_sten_start_cm": self.x_sten_start_cm,
-            "x_sten_end_cm": self.x_sten_end_cm,
+            "x_sten_center_cm": self.x_sten_center_cm,
             "has_stenosis": self.has_stenosis,
-            "stenosis_length_cm": self.stenosis_length_cm,
+            "stenosis_transition_cm": self.stenosis_transition_cm,
         }
 
 
@@ -141,7 +145,7 @@ class VesselGeometrySummary:
 # 主类
 # ---------------------------------------------------------------------------
 class SimulatedVessel:
-    """参数化合成血管：五段式（含狭窄）或三段式（无狭窄）面积剖面。
+    """参数化合成血管：四段式（含狭窄）或三段式（无狭窄）半径剖面。
 
     Parameters
     ----------
@@ -160,12 +164,9 @@ class SimulatedVessel:
         远端参考位置占血管长度的比例，``[0, 1]``，必须 > ``prox_position``
     stenosis_ratio :
         狭窄率，``[0, 1)``。``MLA = 0.5·(prox+dist)·(1 − ratio)``。
-        与 ``stenosis_position`` / ``stenosis_fraction`` 任一为 ``None``
-        或为 0 时视为**无狭窄**
+        与 ``stenosis_position`` 任一为 ``None`` 或比率为 0 时视为**无狭窄**
     stenosis_position :
-        狭窄段**中心**占血管长度的比例，``[0, 1]``
-    stenosis_fraction :
-        狭窄段长度占血管总长的比例，``[0, 1]``
+        狭窄段**中心**占血管长度的比例，``[0, 1]``；半径最细处即此点
     branch_positions :
         各分支位置占血管长度的比例，一维序列，``[0, 1]``
     branch_diameters :
@@ -173,13 +174,10 @@ class SimulatedVessel:
 
     Notes
     -----
-    狭窄段起止位置由中心与占比推出::
-
-        sten_start = stenosis_position − stenosis_fraction / 2
-        sten_end   = stenosis_position + stenosis_fraction / 2
-
-    并强制校验 ``prox < sten_start < sten_end < dist``（同时也要求二者落在
-    ``[0, 1]`` 内）。无狭窄时只校验 ``prox < dist``。
+    狭窄半径以余弦在 ``[prox, sten]`` 内由 ``r_prox`` 收缩到 ``r_sten``，
+    再在 ``[sten, dist]`` 内由 ``r_sten`` 恢复到 ``r_dist``，因此过渡长度
+    固定为 ``dist − prox``（由两个参考位置决定，不再单独指定）。
+    强制校验 ``prox < sten < dist``。无狭窄时只校验 ``prox < dist``。
     """
 
     def __init__(
@@ -193,7 +191,6 @@ class SimulatedVessel:
         dist_position: float,
         stenosis_ratio: Optional[float] = None,
         stenosis_position: Optional[float] = None,
-        stenosis_fraction: Optional[float] = None,
         branch_positions: Optional[Sequence[float]] = None,
         branch_diameters: Optional[Sequence[float]] = None,
     ) -> None:
@@ -211,10 +208,6 @@ class SimulatedVessel:
         self.dist_area_cm2 = _check_positive("dist_area_cm2", dist_area_cm2)
 
         # ---- 2. 参考位置（必填）----
-        if prox_position is None:
-            raise ValueError("prox_position 不能为空，必须指定近端参考位置")
-        if dist_position is None:
-            raise ValueError("dist_position 不能为空，必须指定远端参考位置")
         self.prox_position = _check_scalar(
             "prox_position", prox_position, low=0.0, high=1.0
         )
@@ -227,75 +220,50 @@ class SimulatedVessel:
                 f"dist_position ({self.dist_position:.6f})"
             )
 
-        # ---- 3. 狭窄参数：任一为 None 视为无狭窄 ----
-        raw = (stenosis_ratio, stenosis_position, stenosis_fraction)
+        # ---- 3. 狭窄参数：ratio / position 任一为 None 视为无狭窄 ----
+        raw = (stenosis_ratio, stenosis_position)
         n_none = sum(v is None for v in raw)
         if n_none == len(raw):
             has_stenosis = False
         elif n_none > 0:
             has_stenosis = False
             warnings.warn(
-                "stenosis_ratio / stenosis_position / stenosis_fraction 中有参数为 "
-                "None，按约定视为**无狭窄**（已忽略其余已给值）。"
-                "如需狭窄，请三者同时提供。",
+                "stenosis_ratio / stenosis_position 中有参数为 None，按约定视为"
+                "**无狭窄**（已忽略其余已给值）。如需狭窄，请两者同时提供。",
                 stacklevel=2,
             )
         else:
-            # 三者齐全，再按「比率为 0」判断
+            # 两者齐全，再按「比率为 0」判断
             ratio = _check_scalar(
                 "stenosis_ratio", stenosis_ratio, low=0.0, high=1.0,
                 high_open=True,
             )
-            frac = _check_scalar(
-                "stenosis_fraction", stenosis_fraction, low=0.0, high=1.0
-            )
             pos = _check_scalar(
                 "stenosis_position", stenosis_position, low=0.0, high=1.0
             )
-            has_stenosis = ratio > 0.0 and frac > 0.0
+            has_stenosis = ratio > 0.0
 
         self.has_stenosis = bool(has_stenosis)
 
         if self.has_stenosis:
             self.stenosis_ratio = ratio
             self.stenosis_position = pos
-            self.stenosis_fraction = frac
             self.mean_ref_area_cm2 = 0.5 * (
                 self.prox_area_cm2 + self.dist_area_cm2
             )
             self.mla_area_cm2 = self.mean_ref_area_cm2 * (1.0 - ratio)
 
-            start = pos - 0.5 * frac
-            end = pos + 0.5 * frac
-
-            if start < 0.0:
+            # 半径最细处必须严格落在两个参考位置之间，否则余弦过渡区间退化
+            if pos <= self.prox_position:
                 raise ValueError(
-                    f"狭窄起始位置推算为 {start:.6f} < 0："
-                    f"stenosis_position={pos:.6f}, stenosis_fraction={frac:.6f} "
-                    "使狭窄段越过血管起始端"
-                )
-            if end > 1.0:
-                raise ValueError(
-                    f"狭窄结束位置推算为 {end:.6f} > 1："
-                    f"stenosis_position={pos:.6f}, stenosis_fraction={frac:.6f} "
-                    "使狭窄段越过血管末端"
-                )
-            if start <= self.prox_position:
-                raise ValueError(
-                    f"狭窄起始位置 ({start:.6f}) 必须大于近端参考位置 "
+                    f"狭窄中心位置 ({pos:.6f}) 必须大于近端参考位置 "
                     f"({self.prox_position:.6f})"
                 )
-            if end <= start:
+            if self.dist_position <= pos:
                 raise ValueError(
-                    f"狭窄结束位置 ({end:.6f}) 必须大于狭窄起始位置 ({start:.6f})"
+                    f"远端参考位置 ({self.dist_position:.6f}) 必须大于狭窄中心位置 "
+                    f"({pos:.6f})"
                 )
-            if self.dist_position <= end:
-                raise ValueError(
-                    f"远端参考位置 ({self.dist_position:.6f}) 必须大于狭窄结束位置 "
-                    f"({end:.6f})"
-                )
-            self.sten_start_position = float(start)
-            self.sten_end_position = float(end)
 
             # 参考面积不等（锥形血管）时，按公式算出的 MLA 可能不低于较细一端，
             # 此时「狭窄段」反而比参考段宽，全段最小面积落在参考段而非狭窄段。
@@ -314,13 +282,10 @@ class SimulatedVessel:
             # 无狭窄时这些字段置 None，避免误用
             self.stenosis_ratio = None
             self.stenosis_position = None
-            self.stenosis_fraction = None
             self.mean_ref_area_cm2 = 0.5 * (
                 self.prox_area_cm2 + self.dist_area_cm2
             )
             self.mla_area_cm2 = self.mean_ref_area_cm2
-            self.sten_start_position = None
-            self.sten_end_position = None
 
         # ---- 4. 分支参数 ----
         if (branch_positions is None) != (branch_diameters is None):
@@ -369,49 +334,54 @@ class SimulatedVessel:
             return 0.0
         return self.vessel_length_cm / (self.n_cells - 1)
 
-    def _segment_breakpoints(self) -> list[tuple[float, float]]:
-        """面积剖面的折点 ``(x_cm, area_cm2)``，按 x 递增排列。"""
+    def _radius_cm_along_axis(self, x_cm) -> np.ndarray:
+        """沿轴向坐标计算半径 (cm)。``x_cm`` 可为标量或数组，返回同形数组。
+
+        含狭窄时分四段（``x_sten`` 为狭窄中心）::
+
+            x < x_prox                r_prox
+            x_prox ≤ x < x_sten       余弦收缩 r_prox → r_sten
+            x_sten ≤ x < x_dist       余弦恢复 r_sten → r_dist
+            x_dist ≤ x                r_dist
+
+        无狭窄时分三段：两个参考位置之间半径线性过渡。单位：cm
+        """
+        x = np.asarray(x_cm, dtype=float)
+        scalar_input = x.ndim == 0
+        x = np.atleast_1d(x)
         L = self.vessel_length_cm
-        ap = self.prox_area_cm2
-        ad = self.dist_area_cm2
-        xp = self.prox_position * L
-        xd = self.dist_position * L
+
+        r_prox = np.sqrt(self.prox_area_cm2 / np.pi)
+        r_dist = np.sqrt(self.dist_area_cm2 / np.pi)
+        x_prox = self.prox_position * L
+        x_dist = self.dist_position * L
 
         if not self.has_stenosis:
-            # 三段：常数 / 线性 / 常数
-            return [(0.0, ap), (xp, ap), (xd, ad), (L, ad)]
+            # 三段：常数 / 线性 / 常数（np.interp 自动把区间外钳到端点值）
+            r = np.interp(x, [x_prox, x_dist], [r_prox, r_dist])
+            return float(r[0]) if scalar_input else r
 
-        am = self.mla_area_cm2
-        xs = float(self.sten_start_position) * L
-        xe = float(self.sten_end_position) * L
-        # 五段：常数 / 线性 / 常数(MLA) / 线性 / 常数
-        return [
-            (0.0, ap),
-            (xp, ap),
-            (xs, am),
-            (xe, am),
-            (xd, ad),
-            (L, ad),
-        ]
+        r_sten = np.sqrt(self.mla_area_cm2 / np.pi)
+        x_sten = float(self.stenosis_position) * L
 
-    @staticmethod
-    def _interp_plateau(
-        x: np.ndarray, breakpoints: list[tuple[float, float]]
-    ) -> np.ndarray:
-        """在折点上做分段线性插值；零长度段自动合并（保留后者值）。"""
-        bx: list[float] = []
-        by: list[float] = []
-        for xk, yk in breakpoints:
-            if bx and xk <= bx[-1]:
-                # 与前一个折点重合（段长为 0）：保留后者的面积
-                by[-1] = yk
-                bx[-1] = max(bx[-1], xk)
-            else:
-                bx.append(xk)
-                by.append(yk)
-        if len(bx) == 1:
-            return np.full_like(x, by[0], dtype=float)
-        return np.interp(x, np.asarray(bx), np.asarray(by))
+        # 相位限制在 [0, 1]，避免浮点误差把 cos 参数推出 ±π/2 区间
+        t_prox = np.clip((x - x_prox) / (x_sten - x_prox), 0.0, 1.0)
+        t_dist = np.clip((x - x_sten) / (x_dist - x_sten), 0.0, 1.0)
+
+        # t_prox: 0 → r_prox, 1 → r_sten；t_dist: 0 → r_sten, 1 → r_dist
+        seg_prox = r_prox + (r_prox - r_sten) * np.cos(
+            0.5 * np.pi * (t_prox + 1.0)
+        )
+        seg_dist = r_dist + (r_dist - r_sten) * np.cos(
+            0.5 * np.pi * (t_dist + 2.0)
+        )
+
+        r = np.where(
+            x < x_prox,
+            r_prox,
+            np.where(x < x_sten, seg_prox, np.where(x < x_dist, seg_dist, r_dist)),
+        )
+        return float(r[0]) if scalar_input else r
 
     # ------------------------------------------------------------------
     # 对外接口
@@ -424,7 +394,7 @@ class SimulatedVessel:
         np.ndarray
             shape ``(n_cells,)``，单位 cm²，节点坐标见 :attr:`x_cm`
         """
-        area = self._interp_plateau(self.x_cm, self._segment_breakpoints())
+        area = self._radius_cm_along_axis(self.x_cm) ** 2 * np.pi
         return np.ascontiguousarray(area, dtype=float)
 
     def generate_branch(self) -> tuple[np.ndarray, np.ndarray]:
@@ -466,13 +436,9 @@ class SimulatedVessel:
             mla_area_cm2=self.mla_area_cm2,
             x_prox_cm=self.prox_position * L,
             x_dist_cm=self.dist_position * L,
-            x_sten_start_cm=(
+            x_sten_center_cm=(
                 None if not self.has_stenosis
-                else float(self.sten_start_position) * L
-            ),
-            x_sten_end_cm=(
-                None if not self.has_stenosis
-                else float(self.sten_end_position) * L
+                else float(self.stenosis_position) * L
             ),
         )
 
@@ -495,7 +461,7 @@ class SimulatedVessel:
             core += (
                 f", MLA={self.mla_area_cm2:.6g} "
                 f"(ratio={self.stenosis_ratio:g}), "
-                f"sten x∈[{s.x_sten_start_cm:.4g}, {s.x_sten_end_cm:.4g}] cm"
+                f"sten center x={s.x_sten_center_cm:.4g} cm"
             )
         else:
             core += ", no stenosis"

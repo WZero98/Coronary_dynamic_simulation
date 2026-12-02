@@ -136,7 +136,7 @@ print(bundle["meta"]["vessel_kwargs"])       # 复现用几何参数
 | `DX_TARGET_CM` / `N_CELLS` | `0.02` / `501` | **生成**网格间距与节点数 |
 | `RESAMPLE_NX` | `200` | 求解前重采样到的节点数。`dt ∝ dx`，降采样可显著减少时间步数 |
 | `AREA_SCALER` | `1.0` | 面积缩放，`prox_area = 0.15 × AREA_SCALER` |
-| `STENOSIS_RATE` / `_POSITION` / `_FRACTION` | `0.5` / `0.5` / `0.2` | 狭窄率、中心位置、长度占比 |
+| `STENOSIS_RATE` / `_POSITION` | `0.5` / `0.5` | 狭窄率、中心位置（余弦过渡铺满 prox→dist） |
 | `BRANCH_POSITIONS` / `BRANCH_DIAMETERS` | `[0.25, 0.5, 0.75]` / 0.15 cm | 3 条侧支 |
 | `DURATION_S` / `RECORD_INTERVAL_STEPS` | `3.0` / `30` | 仿真时长与存帧间隔 |
 | `PEAK_LO_MMHG` / `PEAK_HI_MMHG` / `MAX_ITERS` | `95` / `125` / `10` | 标定目标窗与最大迭代 |
@@ -164,7 +164,7 @@ prox_area = 0.15 * AREA_SCALER
 dist_area = 0.15 * AREA_SCALER      # 锥形例再 × 0.6
 ```
 
-血管长度、狭窄率、狭窄位置/占比全部不变，因此相当于把整条血管等比缩放
+血管长度、狭窄率、狭窄位置全部不变，因此相当于把整条血管等比缩放
 （面积 × scaler，直径 × √scaler）。
 
 ### 3.1 运行
