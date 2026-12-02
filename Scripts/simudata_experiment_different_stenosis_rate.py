@@ -85,7 +85,7 @@ from SimuCoronary.utils import load_solver_bundle, plot_results  # noqa: E402
 _OUT_ROOT = os.path.join(_REPO_ROOT, "results", "模拟数据实验3（狭窄率变化）")
 
 # 由重到轻：0.9 对应 MLA 只剩 10%
-STENOSIS_RATES = (0.9, 0.8, 0.7, 0.6, 0.5)
+STENOSIS_RATES = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2)
 
 
 def _rate_dir(rate: float) -> str:

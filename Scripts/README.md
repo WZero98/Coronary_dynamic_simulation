@@ -44,7 +44,7 @@ python Scripts/experiment.py --plot-only  # 只读缓存重画；缓存缺失则
 | `frame_spacing_cm` | `0.02` | 原始帧间距 (cm)，用于推血管长度 |
 | `duration_s` | `3.0` | 每次 `run()` 的物理时长 |
 | `name` | `"stenoses"` | 算例名，用于缓存与输出命名 |
-| `use_virtual_stent` | `False` | 是否调 `apply_virtual_stent()`（虚拟 FFR） |
+| `use_virtual_stent` | `False` | 是否调 `apply_virtual_stent()`（虚拟支架后FFR） |
 | `force_rerun` | `False` | 忽略已有缓存 |
 | `plot_only` | `False` | 只读缓存，缺缓存则报错 |
 

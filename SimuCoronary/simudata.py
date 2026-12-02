@@ -239,7 +239,7 @@ class SimulatedVessel:
                 high_open=True,
             )
             pos = _check_scalar(
-                "stenosis_position", stenosis_position, low=0.0, high=1.0
+                "stenosis_position", stenosis_position, low=self.prox_position, high=self.dist_position
             )
             has_stenosis = ratio > 0.0
 
@@ -357,10 +357,12 @@ class SimulatedVessel:
         x_dist = self.dist_position * L
 
         if not self.has_stenosis:
+            print(f"无狭窄，使用三段线性拟合")
             # 三段：常数 / 线性 / 常数（np.interp 自动把区间外钳到端点值）
             r = np.interp(x, [x_prox, x_dist], [r_prox, r_dist])
             return float(r[0]) if scalar_input else r
 
+        print(f"有狭窄，使用四段三角余弦拟合")
         r_sten = np.sqrt(self.mla_area_cm2 / np.pi)
         x_sten = float(self.stenosis_position) * L
 
