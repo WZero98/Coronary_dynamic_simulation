@@ -45,7 +45,7 @@ simudata_experiment_different_stenosis_rate.py — 狭窄率敏感性实验
     compare_mla_vs_rate.png                   MLA 与 FFR_min 的双轴关系
     compare_summary.png                       关键指标柱状图（按 case 分组）
     rate_<r>/<case>/geometry.png              面积剖面
-    rate_<r>/<case>/final_<case>.html         Plotly 五图交互页
+    rate_<r>/<case>/final_<case>.html         Plotly 六图交互页
     rate_<r>/<case>/solver.pkl                solver 缓存（约 55–77 MB/例）
 
 读取缓存做二次分析::
@@ -374,7 +374,10 @@ def replot_from_cache(
     save_path: str | None = None,
     show: bool = False,
 ):
-    """从缓存重新出五图交互页，不重跑仿真。"""
+    """从缓存重新出六图交互页，不重跑仿真。
+
+    默认**就地覆盖**该算例目录下的 ``final_<case_key>.html``。
+    """
     bundle = load_rate_case_solver(rate, case_key, out_root)
     solver = bundle["solver"]
     meta = bundle.get("meta", {})
@@ -383,7 +386,7 @@ def replot_from_cache(
 
     if save_path is None:
         save_path = os.path.join(
-            os.path.dirname(bundle["path"]), f"replot_{case_key}.html"
+            os.path.dirname(bundle["path"]), f"final_{case_key}.html"
         )
 
     title = f"rate={r_val:g} {case_key}"

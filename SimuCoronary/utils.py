@@ -1,5 +1,5 @@
 """
-utils.py — 通用可视化工具（Plotly 五图交互版）
+utils.py — 通用可视化工具（Plotly 六图交互版）
 
 从脚本层抽出的绘图能力，供 ``Scripts/experiment.py`` 等调用方复用。
 本模块只做**展示**，不含任何物理计算：数据全部取自已完成 ``run()`` 的
@@ -9,14 +9,17 @@ utils.py — 通用可视化工具（Plotly 五图交互版）
 版面（3 行 × 2 列，按「受哪个拖动条控制」分列）::
 
     ┌───────────────────────┬───────────────────────┐
-    │ ① A(x)       [图例]   │ ③ Q(t)        [图例]  │
+    │ ① A(x)       [图例]   │ ④ Q(t)        [图例]  │
     │  ─── 时间 t ───       │                       │
     ├───────────────────────┼───────────────────────┤
-    │ ② FFR(x)     [图例]   │ ④ p(t)        [图例]  │
+    │ ② FFR(x)     [图例]   │ ⑤ p(t)        [图例]  │
     ├───────────────────────┼───────────────────────┤
-    │                       │ ⑤ A(t)        [图例]  │
+    │ ③ p̄(x)       [图例]   │ ⑥ A(t)        [图例]  │
     │                       │  ─── 空间 x ───       │
     └───────────────────────┴───────────────────────┘
+
+左列第 ③ 幅是 FFR 的**分子**（沿程时间平均压力 p̄(x)），紧贴 FFR 下方，
+便于一眼核对 ``FFR(x) = p̄(x) / p̄(0)``。
 
 用法::
 
@@ -33,10 +36,11 @@ from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
-from .navier_stokes_1d import NavierStokes1D
+from .navier_stokes_1d import NavierStokes1D, integral_mean
 
 __all__ = [
     "plot_results",
+    "mean_pressure_profile",
     "even_indices",
     "decimate_indices",
     "rescale_y_domains",
@@ -112,6 +116,46 @@ def load_solver_bundle(path: str) -> dict:
 # ---------------------------------------------------------------------------
 # 拖动条 / 显示密度辅助
 # ---------------------------------------------------------------------------
+def mean_pressure_profile(
+    solver: NavierStokes1D,
+    warmup_fraction: float = 0.5,
+) -> np.ndarray:
+    """沿程时间平均压力 ``p̄(x)``，即 :meth:`NavierStokes1D.ffr_ratio` 的分子。
+
+    口径与 ``ffr_ratio()`` 完全一致：丢弃前 ``warmup_fraction`` 段时程排除
+    启动瞬态，对每个空间节点用 :func:`integral_mean`（梯形积分均值）统计
+    ``history_pressure[i0:, i]``。因此
+
+    .. code-block:: text
+
+        ffr_ratio(warmup_fraction) == clip(p̄(x) / p̄(0), 0, 1)
+
+    本函数**只取分子**（不除入口压力），用于在 FFR 图下方直接展示其计算源。
+
+    Parameters
+    ----------
+    solver :
+        已完成 ``run()`` 的 ``NavierStokes1D`` 实例
+    warmup_fraction :
+        起始瞬态丢弃比例，``[0, 1)``；须与想对照的 ``ffr_ratio()`` 取值一致
+
+    Returns
+    -------
+    np.ndarray
+        shape ``(nx,)``，单位 mmHg
+    """
+    if solver.history_pressure is None or solver.history_time is None:
+        raise RuntimeError("请先调用 run()")
+
+    tt = np.asarray(solver.history_time, dtype=float).ravel()
+    pres = np.asarray(solver.history_pressure, dtype=float)
+    i0 = int(max(tt.size * float(warmup_fraction), 0))
+    return np.asarray(
+        [integral_mean(pres[i0:, i], tt[i0:]) for i in range(pres.shape[1])],
+        dtype=float,
+    ).ravel()
+
+
 def even_indices(n: int, max_count: int) -> list[int]:
     """在 ``[0, n-1]`` 上均匀取至多 ``max_count`` 个整数下标（含首尾，去重保序）。"""
     if n <= 0:
@@ -171,21 +215,25 @@ def plot_results(
     t_index: int | None = None,
     x_index: int | None = None,
 ):
-    """五幅图的可交互 Plotly 版本，按「受哪个拖动条控制」分列排布。
+    """六幅图的可交互 Plotly 版本，按「受哪个拖动条控制」分列排布。
 
     ==============  ==================  =====================
     子图            拖动条              数据
     ==============  ==================  =====================
     ① ``A(x)``      **时间 t**          ``history_area[t]`` + ``area_ref``
     ② ``FFR(x)``    无（时间已积分）    ``ffr_ratio()``
-    ③ ``Q(t)``      **空间 x**          ``history_flow[:, x]``
-    ④ ``p(t)``      **空间 x**          ``history_pressure[:, x]``
-    ⑤ ``A(t)``      **空间 x**          ``history_area[:, x]``
+    ③ ``p̄(x)``      无（时间已积分）    ``mean_pressure_profile()``
+    ④ ``Q(t)``      **空间 x**          ``history_flow[:, x]``
+    ⑤ ``p(t)``      **空间 x**          ``history_pressure[:, x]``
+    ⑥ ``A(t)``      **空间 x**          ``history_area[:, x]``
     ==============  ==================  =====================
 
-    左列是只随空间变化的沿程分布图（A(x)、FFR(x)），时间拖动条紧贴
+    左列是只随空间变化的沿程分布图（A(x)、FFR(x)、p̄(x)），时间拖动条紧贴
     A(x) 下方；右列三幅时程图全部受空间坐标控制，纵向对齐便于比较，
     空间拖动条位于三幅图的最下方。
+
+    ③ 是 ② 的**计算源**：``FFR(x) = p̄(x) / p̄(0)``，两者上下相邻、共享 x 轴，
+    可直接核对时间平均压力如何沿程衰减成 FFR。
 
     Parameters
     ----------
@@ -213,8 +261,8 @@ def plot_results(
 
     Notes
     -----
-    - **每图独立图例**：Plotly 只有一个全局 ``legend``，五个子图共用会把
-      不同含义的条目混在一起。这里分配 ``legend``…``legend5``，放在各子图
+    - **每图独立图例**：Plotly 只有一个全局 ``legend``，多个子图共用会把
+      不同含义的条目混在一起。这里分配 ``legend``…``legend6``，放在各子图
       **外部上方右侧**（与子图标题同一行），不遮挡曲线。
     - **拖动条用 ``restyle`` 而非 ``frames`` + ``animate``**：两组拖动条若
       共用 frames，Plotly 会把它们排进同一动画队列（``_frameQueue``），
@@ -247,6 +295,7 @@ def plot_results(
         )
 
     ffr = np.asarray(solver.ffr_ratio(), dtype=float).ravel()
+    p_mean = mean_pressure_profile(solver)
 
     # ---- 初始位置 ----
     i_t = n_t - 1 if t_index is None else int(np.clip(t_index, 0, n_t - 1))
@@ -290,7 +339,7 @@ def plot_results(
     fig = make_subplots(
         rows=3,
         cols=2,
-        specs=[[{}, {}], [{}, {}], [None, {}]],
+        specs=[[{}, {}], [{}, {}], [{}, {}]],
         vertical_spacing=0.22,
         horizontal_spacing=0.10,
     )
@@ -348,7 +397,7 @@ def plot_results(
             y=flow[t_sel, i_x],
             mode="lines",
             name=x_name("Q", i_x),
-            legend="legend3",
+            legend="legend4",
             line=dict(color="#2ca02c", width=1.8),
             hovertemplate="t=%{x:.4f} s<br>Q=%{y:.4f} cm³/s<extra></extra>",
         ),
@@ -361,7 +410,7 @@ def plot_results(
             y=pres[t_sel, i_x],
             mode="lines",
             name=x_name("p", i_x),
-            legend="legend4",
+            legend="legend5",
             line=dict(color="#d62728", width=1.8),
             hovertemplate="t=%{x:.4f} s<br>p=%{y:.3f} mmHg<extra></extra>",
         ),
@@ -374,12 +423,27 @@ def plot_results(
             y=area[t_sel, i_x],
             mode="lines",
             name=x_name("A", i_x),
-            legend="legend5",
+            legend="legend6",
             line=dict(color="#9467bd", width=1.8),
             hovertemplate="t=%{x:.4f} s<br>A=%{y:.5f} cm²<extra></extra>",
         ),
         row=3,
         col=2,
+    )
+
+    # ---- trace 6: p̄(x)（FFR 的分子，无拖动条），(3,1) ----
+    fig.add_trace(
+        go.Scatter(
+            x=xx,
+            y=p_mean,
+            mode="lines",
+            name="p̄(x) 时间平均",
+            legend="legend3",
+            line=dict(color="#8c564b", width=2.2),
+            hovertemplate="x=%{x:.3f} cm<br>p̄=%{y:.3f} mmHg<extra></extra>",
+        ),
+        row=3,
+        col=1,
     )
 
     # ---- 狭窄段标注（沿程分布图） ----
@@ -393,7 +457,7 @@ def plot_results(
         except (AttributeError, IndexError, TypeError):
             x_prox = None
         if x_prox is not None:
-            for r in (1, 2):
+            for r in (1, 2, 3):
                 fig.add_vrect(
                     x0=x_prox,
                     x1=x_dist,
@@ -416,6 +480,8 @@ def plot_results(
     fig.update_yaxes(title_text="A (cm²)", row=1, col=1)
     fig.update_xaxes(title_text="x (cm)", row=2, col=1)
     fig.update_yaxes(title_text="FFR", row=2, col=1)
+    fig.update_xaxes(title_text="x (cm)", row=3, col=1)
+    fig.update_yaxes(title_text="p̄ (mmHg)", row=3, col=1)
     fig.update_xaxes(title_text="t (s)", row=1, col=2)
     fig.update_yaxes(title_text="Q (cm³/s)", row=1, col=2)
     fig.update_xaxes(title_text="t (s)", row=2, col=2)
@@ -494,9 +560,10 @@ def plot_results(
 
     xd11, yd11 = _dom(1, 1)  # ① A(x)
     xd21, yd21 = _dom(2, 1)  # ② FFR
-    xd12, yd12 = _dom(1, 2)  # ③ Q(t)
-    xd22, yd22 = _dom(2, 2)  # ④ p(t)
-    xd32, yd32 = _dom(3, 2)  # ⑤ A(t)
+    xd31, yd31 = _dom(3, 1)  # ③ p̄(x)
+    xd12, yd12 = _dom(1, 2)  # ④ Q(t)
+    xd22, yd22 = _dom(2, 2)  # ⑤ p(t)
+    xd32, yd32 = _dom(3, 2)  # ⑥ A(t)
 
     row_h = yd11[1] - yd11[0]
     # 拖动条到所属子图下沿的距离：留出轴标题+刻度，约半行高
@@ -551,9 +618,10 @@ def plot_results(
     _titles = (
         ("① 横截面积 A 沿程分布", 1, 1),
         ("② FFR 沿程分布（时间已积分）", 2, 1),
-        ("③ 流量 Q 时程", 1, 2),
-        ("④ 压力 p 时程", 2, 2),
-        ("⑤ 横截面积 A 时程", 3, 2),
+        ("③ 时间平均压力 p̄ 沿程分布（FFR 的分子）", 3, 1),
+        ("④ 流量 Q 时程", 1, 2),
+        ("⑤ 压力 p 时程", 2, 2),
+        ("⑥ 横截面积 A 时程", 3, 2),
     )
     for text, row, col in _titles:
         xd, yd = _dom(row, col)
@@ -573,9 +641,10 @@ def plot_results(
     _legend_slots = (
         ("legend", xd11, yd11),   # ① A(x)
         ("legend2", xd21, yd21),  # ② FFR(x)
-        ("legend3", xd12, yd12),  # ③ Q(t)
-        ("legend4", xd22, yd22),  # ④ p(t)
-        ("legend5", xd32, yd32),  # ⑤ A(t)
+        ("legend3", xd31, yd31),  # ③ p̄(x)
+        ("legend4", xd12, yd12),  # ④ Q(t)
+        ("legend5", xd22, yd22),  # ⑤ p(t)
+        ("legend6", xd32, yd32),  # ⑥ A(t)
     )
     for lname, xd, yd in _legend_slots:
         fig.layout[lname] = dict(

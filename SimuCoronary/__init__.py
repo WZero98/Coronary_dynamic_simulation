@@ -12,7 +12,7 @@ SimuCoronary — 冠状动脉一维血流模拟包
 - ``coronary_constants`` 模块间共享的公开常量
 - ``calibration_cache``  q_scale 标定缓存读写与事后绘图
 - ``simudata``           参数化合成血管几何（批量生成模拟数据）
-- ``utils``              通用可视化工具（Plotly 五图交互版）
+- ``utils``              通用可视化工具（Plotly 六图交互版）
 
 常用 API 集中导出，便于 ``from SimuCoronary import NavierStokes1D``。
 导出采用惰性导入（PEP 562）：访问属性时才加载对应子模块，因此

@@ -38,7 +38,7 @@ simudata_experiment_different_scale.py — 面积缩放敏感性实验
     compare_q_scale_vs_scale.png       标定 q_scale 随 scaler 变化
     compare_summary.png                关键指标柱状图（按 case 分组）
     scale_<s>/<case>/geometry.png      面积剖面
-    scale_<s>/<case>/final_<case>.html Plotly 五图交互页
+    scale_<s>/<case>/final_<case>.html Plotly 六图交互页
     scale_<s>/<case>/solver.pkl        solver 缓存（约 18 MB/例）
 
 读取缓存做二次分析::
@@ -328,7 +328,10 @@ def replot_from_cache(
     save_path: str | None = None,
     show: bool = False,
 ):
-    """从缓存重新出五图交互页，不重跑仿真。"""
+    """从缓存重新出六图交互页，不重跑仿真。
+
+    默认**就地覆盖**该算例目录下的 ``final_<case_key>.html``。
+    """
     bundle = load_scale_case_solver(scaler, case_key, out_root)
     solver = bundle["solver"]
     meta = bundle.get("meta", {})
@@ -338,7 +341,7 @@ def replot_from_cache(
     if save_path is None:
         save_path = os.path.join(
             os.path.dirname(bundle["path"]),
-            f"replot_{case_key}.html",
+            f"final_{case_key}.html",
         )
 
     title = f"scaler={s_val:g} {case_key}"

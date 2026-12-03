@@ -24,7 +24,7 @@ simudata_experiment.py — 模拟数据批量仿真
 
     summary.json                    全部算例的关键指标
     <case>/geometry.png             面积剖面（原始 + 平滑后）
-    <case>/final_<case>.html        Plotly 五图交互页
+    <case>/final_<case>.html        Plotly 六图交互页
     <case>/solver.pkl               该例的 solver 缓存（可复现、可重画）
     compare_ffr.png                 FFR(x) 七例对比
     compare_area.png                面积剖面七例对比
@@ -94,12 +94,15 @@ PROX_AREA = 0.15 * AREA_SCALER
 DIST_AREA = 0.15 * AREA_SCALER
 STENOSIS_RATE = 0.5
 STENOSIS_POSITION = 0.5
-BRANCH_POSITIONS = [0.25, 0.5, 0.75]
-BRANCH_DIAMETERS = [float(0.15 * np.sqrt(AREA_SCALER))] * 3
+# BRANCH_POSITIONS = [0.25, 0.5, 0.75]
+# BRANCH_DIAMETERS = [float(0.15 * np.sqrt(AREA_SCALER))] * 3
+# 无侧支
+BRANCH_POSITIONS = None
+BRANCH_DIAMETERS = None
 
 DURATION_S = 3.0
 RECORD_INTERVAL_STEPS = 30
-PEAK_LO_MMHG = 95.0
+PEAK_LO_MMHG = 100.0
 PEAK_HI_MMHG = 125.0
 MAX_ITERS = 10
 
@@ -143,8 +146,8 @@ def build_cases(
     base = dict(
         vessel_length_cm=LENGTH_CM,
         n_cells=N_CELLS,
-        prox_position=0.0,
-        dist_position=1.0,
+        prox_position=0.2,
+        dist_position=0.8,
         **common_branch,
     )
     non_stenosis = [
@@ -362,7 +365,7 @@ def run_one_case(
             virtual_stent=False,  # 关键：不用支架覆盖狭窄
         )
 
-        # 五图交互页
+        # 六图交互页
         html_path = os.path.join(case_dir, f"final_{spec.key}.html")
         plot_results(
             solver,
@@ -571,17 +574,17 @@ def replot_from_cache(
     save_path: str | None = None,
     show: bool = False,
 ):
-    """从缓存重新出五图交互页，不重跑仿真。
+    """从缓存重新出六图交互页，不重跑仿真。
 
     等价于 ``plot_results(load_case_solver(...)["solver"], ...)``，
-    默认写回该算例目录下的 ``replot_<key>.html``。
+    默认**就地覆盖**该算例目录下的 ``final_<key>.html``。
     """
     bundle = load_case_solver(case_key, out_root)
     solver = bundle["solver"]
     key = bundle["meta"].get("case_key", case_key or "case")
 
     if save_path is None:
-        save_path = os.path.join(out_root, key, f"replot_{key}.html")
+        save_path = os.path.join(out_root, key, f"final_{key}.html")
 
     q = bundle.get("cal", {}).get("q_scale")
     title = f"{key}" + (f" (q_scale={q:.3f})" if isinstance(q, float) else "")

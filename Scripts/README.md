@@ -100,7 +100,7 @@ python Scripts/simudata_experiment.py --out DIR       # 换输出根目录
 | `case_solver_path(case_key, out_root)` | 某算例的 `solver.pkl` 路径 |
 | `list_cached_cases(out_root)` | `{case_key: pkl 路径}`，只列出已有缓存的算例 |
 | `load_case_solver(case_key=None, out_root)` | 读缓存，返回 `{"solver", "cal", "meta", "path"}`。`case_key=None` 且只有一例时自动选它；多例则 `ValueError`，不存在则 `FileNotFoundError` |
-| `replot_from_cache(case_key=None, out_root, save_path=None, show=False)` | 读缓存并重新出五图交互页 |
+| `replot_from_cache(case_key=None, out_root, save_path=None, show=False)` | 读缓存并重新出六图交互页 |
 
 命令行对应：`--list-cached` 列出缓存、`--replot [CASE]` 重画（不带值为全部）。
 
@@ -149,7 +149,7 @@ results/模拟数据实验/
 ├── compare_*.png               汇总对比图（FFR / 面积 / 压力 / 指标柱状图）
 └── <case>/
     ├── geometry.png            面积剖面（原始 + 平滑 + 检测到的狭窄段）
-    ├── final_<case>.html       Plotly 五图交互页
+    ├── final_<case>.html       Plotly 六图交互页
     └── solver.pkl              solver 缓存
 ```
 
@@ -337,12 +337,12 @@ plot_results(
 
 ```text
 ┌───────────────────────┬───────────────────────┐
-│ ① A(x)       [图例]   │ ③ Q(t)        [图例]  │
+│ ① A(x)       [图例]   │ ④ Q(t)        [图例]  │
 │  ─── 时间 t ───       │                       │
 ├───────────────────────┼───────────────────────┤
-│ ② FFR(x)     [图例]   │ ④ p(t)        [图例]  │
+│ ② FFR(x)     [图例]   │ ⑤ p(t)        [图例]  │
 ├───────────────────────┼───────────────────────┤
-│                       │ ⑤ A(t)        [图例]  │
+│ ③ p̄(x)       [图例]   │ ⑥ A(t)        [图例]  │
 │                       │  ─── 空间 x ───       │
 └───────────────────────┴───────────────────────┘
 ```
@@ -351,14 +351,15 @@ plot_results(
 |---|----|--------|--------|
 | ① | `A(x)` 沿程分布 | **时间 t** | `history_area[t]` + `area_ref` + 狭窄段标注 |
 | ② | `FFR(x)` | 无 | `ffr_ratio()`，附 `FFR=0.80` 参考线 |
-| ③ | `Q(t)` 时程 | **空间 x** | `history_flow[:, x]` |
-| ④ | `p(t)` 时程 | **空间 x** | `history_pressure[:, x]` |
-| ⑤ | `A(t)` 时程 | **空间 x** | `history_area[:, x]` |
+| ③ | `p̄(x)` 时间平均压力 | 无 | `mean_pressure_profile()`；即 ② 的**分子**，`FFR(x) = p̄(x)/p̄(0)` |
+| ④ | `Q(t)` 时程 | **空间 x** | `history_flow[:, x]` |
+| ⑤ | `p(t)` 时程 | **空间 x** | `history_pressure[:, x]` |
+| ⑥ | `A(t)` 时程 | **空间 x** | `history_area[:, x]` |
 
 三处实现要点（修改时勿回退）：
 
-1. **每图独立图例**。Plotly 只有一个全局 `legend`，五图共用会把不同含义的条目
-   混在一起。这里分配 `legend` … `legend5`，各放在对应子图**外部上方右侧**。
+1. **每图独立图例**。Plotly 只有一个全局 `legend`，多图共用会把不同含义的条目
+   混在一起。这里分配 `legend` … `legend6`，各放在对应子图**外部上方右侧**。
 2. **拖动条用 `restyle` 而非 `frames` + `animate`**。两组拖动条若共用 frames，
    Plotly 会排进同一动画队列（`_frameQueue`），导致自行连续推进且互相干扰。
    另需 `steps[].value` 用**步序号**而非数据下标，否则 `slider.active` 匹配不上。
@@ -372,6 +373,7 @@ plot_results(
 
 | 函数 | 用途 |
 |------|------|
+| `mean_pressure_profile(solver, warmup_fraction=0.5)` | 沿程时间平均压力 `p̄(x)`，即 `ffr_ratio()` 的**分子**；口径与之一致（梯形积分均值、丢弃前段瞬态） |
 | `even_indices(n, max_count)` | 在 `[0, n-1]` 上均匀取不超过 `max_count` 个下标（含首尾） |
 | `decimate_indices(n, max_points)` | 等步长抽稀，用于压缩时程曲线体积 |
 | `rescale_y_domains(fig, lo, hi)` | 把所有子图 y 域线性重映射到 `[lo, hi]` |

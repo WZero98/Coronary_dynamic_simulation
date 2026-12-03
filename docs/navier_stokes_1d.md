@@ -845,7 +845,7 @@ print("FFR ≈", solver.ffr_ratio())
 绘图接口**不在 `NavierStokes1D` 上**。求解器不绑定任何绘图库，`run()` 返回的
 `A/Q/p/t` 数组（以及 `solver.history_*`）可用任意库自行绘制。
 
-包内 `SimuCoronary/utils.py` 提供了现成的五图交互版：
+包内 `SimuCoronary/utils.py` 提供了现成的六图交互版：
 
 ```python
 from SimuCoronary.utils import plot_results
@@ -1500,7 +1500,7 @@ A：调用 `calibrate_q_scale_to_inlet_peak(...)`（二分，最多 `max_iters` 
 A：设置 `outlet_r_distal_mmhg_s_per_ml`、`outlet_compliance_ml_per_mmhg` 等；与 `coronary_outlet` 中参数含义相同。当前默认 `Rd=25`。构造求解器时必定用 \(Q_{\mathrm{mean}}(R_d+R_p)\) 覆盖 `p_ref_mmhg`，发生在创建 Windkessel 之前，不能关闭。
 
 **Q：无 GUI 如何出图？**  
-A：求解器不绑定绘图库，`run()` 返回的 `A/Q/p/t` 数组（及 `solver.history_*`）可自行用任意库画。若需要现成的交互式五图页面，见 `Scripts/README.md` 中的 `plot_results()`。
+A：求解器不绑定绘图库，`run()` 返回的 `A/Q/p/t` 数组（及 `solver.history_*`）可自行用任意库画。若需要现成的交互式六图页面，见 `Scripts/README.md` 中的 `plot_results()`。
 
 **Q：如何设置管腔面积？还有 `set_lumen_area_profile` 吗？**  
 A：**已删除**。请准备沿程 `area`（cm²），传入 `NavierStokes1D(area, L, par)`；节点数由 `len(area)` 决定。狭窄由 `geometry.build_stenosis_segment` 自动检测（仅用于诊断与绘图标注，**不**修改 \(\beta\)）。
@@ -1543,7 +1543,7 @@ FFR_1D/
     ├── coronary_inlet.py      # 入口 Q(t)
     ├── coronary_outlet.py     # Windkessel 出口模型与离线压力
     ├── simudata.py            # 参数化合成血管几何（模拟数据生成）
-    └── utils.py               # 通用可视化（Plotly 五图交互版）
+    └── utils.py               # 通用可视化（Plotly 六图交互版）
 ```
 
 包外的 `Scripts/`（算例编排与交互式可视化）、`docs/`、`data/` 等目录
